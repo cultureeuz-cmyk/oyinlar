@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shaxmat, shashka va kino</title>
+<meta name="theme-color" content="#17212b">
+<meta name="description" content="Shaxmat, shashka va kino viktorinasi — internetsiz ham ishlaydi">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="O‘yinlar">
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #17212b); --text: var(--tg-theme-text-color, #f5f5f5);
+    --hint: var(--tg-theme-hint-color, #93a3b2); --btn: var(--tg-theme-button-color, #3f78b3);
+    --btn-text: var(--tg-theme-button-text-color, #fff); --card: var(--tg-theme-secondary-bg-color, #232e3c);
+    --light: #f0d9b5; --dark: #b58863; --frame: #4e3421;
+    --size: min(calc(100vw - 28px), 540px, max(260px, calc(100dvh - 290px)));
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--light); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .screen { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 100dvh;
+    padding: calc(8px + env(safe-area-inset-top)) 8px calc(12px + env(safe-area-inset-bottom)); }
+  .col { width: min(100%, 480px); }
+  .bar { width: min(100%, 540px); display: flex; align-items: center; gap: 8px; min-height: 40px; }
+  .bar button { background: transparent; padding: 9px 12px 9px 4px; font-weight: 600; color: var(--hint); }
+  .bar b { flex: 1; text-align: right; padding-right: 6px; font-size: 15px; }
+
+  /* Bosh sahifa */
+  #home { gap: 12px; padding-top: calc(28px + env(safe-area-inset-top)); }
+  #home h1 { font-size: 26px; margin: 0 0 4px; text-wrap: balance; }
+  #home .net { color: var(--hint); font-size: 14px; margin: 0 0 6px; }
+  .game { display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px; border-radius: 14px; background: var(--card); }
+  .game .art { width: 68px; height: 68px; flex: none; border-radius: 10px; background: var(--light); display: grid; place-items: center; }
+  .game .art.d { background: var(--dark); } .game .art img { width: 62px; height: 62px; } .game .art svg { width: 42px; }
+  .game strong { display: block; font-size: 18px; margin-bottom: 3px; } .game span { color: var(--hint); font-size: 14px; line-height: 1.35; }
+  .game .cont { color: var(--light); }
+  .install { background: transparent; border: 1px solid rgba(127,127,127,.4); border-radius: 12px; padding: 13px; font-weight: 600; }
+
+  /* O‘yin */
+  .player { width: calc(var(--size) + 12px); display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--card);
+    border-radius: 10px; font-weight: 600; font-size: 15px; border: 2px solid transparent; }
+  .player.active { border-color: var(--btn); }
+  .player .dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #777; } .player .dot.w { background: #fff; } .player .dot.b { background: #222; }
+  .player .name { flex: 1; } .player .tag { font-size: 13px; font-weight: 500; color: var(--hint); }
+  #boardWrap { padding: 6px; background: var(--frame); border-radius: 8px; }
+  #board { width: var(--size); height: var(--size); display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); touch-action: none;
+    user-select: none; -webkit-user-select: none; border-radius: 3px; overflow: hidden; }
+  .sq { position: relative; min-width: 0; min-height: 0; }
+  .sq.light { background: var(--light); } .sq.dark { background: var(--dark); }
+  .sq.light.last { background: #cdd26a; } .sq.dark.last { background: #aaa23a; }
+  .sq.light.sel { background: #82b66a; } .sq.dark.sel { background: #649650; }
+  .sq.check::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgba(230,30,30,.95), rgba(230,30,30,.55) 40%, transparent 72%); }
+  .sq.dot::after { content: ""; position: absolute; inset: 35%; border-radius: 50%; background: rgba(20,60,20,.5); z-index: 3; pointer-events: none; }
+  .sq.cap::after { content: ""; position: absolute; inset: 3%; border-radius: 50%; border: calc(var(--size) / 90) solid rgba(20,60,20,.55); z-index: 3; pointer-events: none; }
+  .piece { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+  .piece.drag { z-index: 10; filter: drop-shadow(0 6px 6px rgba(0,0,0,.35)); }
+  .coord { position: absolute; font-size: max(9px, calc(var(--size) / 40)); font-weight: 700; z-index: 1; pointer-events: none; }
+  .coord.rank { left: 3%; top: 2%; } .coord.file { right: 4%; bottom: 1%; }
+  .sq.light .coord { color: #7d5636; } .sq.dark .coord { color: #fff3df; }
+  #status { text-align: center; min-height: 22px; font-size: 15px; }
+  #history { width: calc(var(--size) + 12px); overflow-x: auto; white-space: nowrap; font-size: 13px; background: var(--card); border-radius: 10px;
+    padding: 8px 10px; min-height: 34px; scrollbar-width: none; }
+  #history i { color: var(--hint); font-style: normal; } #history span { margin-right: 10px; } #history b { font-weight: 500; padding: 1px 4px; border-radius: 5px; }
+  #history b.now { background: var(--btn); color: var(--btn-text); }
+  .row { width: min(100%, calc(var(--size) + 12px)); display: flex; gap: 8px; }
+  .row button, .wide { flex: 1; padding: 12px 8px; border-radius: 10px; font-size: 15px; font-weight: 600; background: var(--card); }
+  .primary { background: var(--btn) !important; color: var(--btn-text) !important; } .row button:disabled { opacity: .45; cursor: default; }
+
+  /* Oynalar */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 12px; }
+  .sheet { background: var(--card); border-radius: 16px; padding: 18px; width: min(100%, 360px); display: flex; flex-direction: column; gap: 10px; max-height: 92dvh; overflow: auto; }
+  .sheet h2 { margin: 0; font-size: 18px; } .sheet p { margin: 0; line-height: 1.5; font-size: 15px; }
+  .sheet small { color: var(--hint); }
+  .seg { display: flex; gap: 4px; background: rgba(127,127,127,.14); border-radius: 10px; padding: 4px; }
+  .seg button { flex: 1; padding: 9px 4px; border-radius: 8px; background: transparent; font-size: 14px; font-weight: 600; color: var(--hint); }
+  .seg button.on { background: var(--btn); color: var(--btn-text); }
+  .opt { text-align: left; border-radius: 12px; padding: 12px 14px; background: rgba(127,127,127,.15); }
+  .opt b { display: block; } .opt span { font-size: 13px; color: var(--hint); }
+  .choices { display: flex; gap: 8px; } .choices button { flex: 1; padding: 0; background: var(--light); border-radius: 10px; } .choices img { width: 100%; display: block; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #000d; color: #fff; padding: 10px 16px; border-radius: 10px;
+    font-size: 14px; z-index: 60; width: max-content; max-width: 90vw; text-align: center; }
+
+  /* Viktorina */
+  #quiz .col { display: flex; flex-direction: column; gap: 10px; }
+  .prog { display: flex; gap: 4px; } .prog i { flex: 1; height: 6px; border-radius: 3px; background: rgba(127,127,127,.3); }
+  .prog i.ok { background: #4fa35c; } .prog i.bad { background: #cf4b45; } .prog i.cur { background: var(--light); }
+  #qtext { font-size: 21px; line-height: 1.35; font-weight: 650; margin: 14px 0 8px; text-wrap: balance; }
+  .ans { text-align: left; padding: 14px; border-radius: 12px; background: var(--card); font-size: 16px; border: 2px solid transparent; line-height: 1.35; }
+  .ans:disabled { cursor: default; color: inherit; } .ans.ok { border-color: #4fa35c; background: rgba(79,163,92,.22); } .ans.bad { border-color: #cf4b45; background: rgba(207,75,69,.2); }
+  #qnote { color: var(--hint); line-height: 1.45; font-size: 15px; min-height: 22px; }
+  .score { font-size: 54px; font-weight: 750; text-align: center; margin: 24px 0 0; } .center { text-align: center; }
+  @media (prefers-reduced-motion: no-preference) { .piece { transition: transform .2s ease; } .piece.drag, .piece.jump { transition: none; } }
+</style>
+</head>
+<body>
+<main id="home" class="screen">
+  <div class="col"><h1>Nima o‘ynaymiz?</h1><p class="net" id="net">Yuklanmoqda…</p></div>
+  <button class="game col" data-game="chess"><div class="art"><img alt="" data-s="wN"></div><div><strong>Shaxmat</strong><span></span></div></button>
+  <button class="game col" data-game="checkers"><div class="art d"><img alt="" data-s="cwM"></div><div><strong>Shashka</strong><span></span></div></button>
+  <button class="game col" data-game="quiz"><div class="art"><svg viewBox="0 0 42 42" aria-hidden="true"><path fill="#1e1e1e" d="M4 17h34v19a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path fill="#1e1e1e" d="m3 11 32-8 2 7L5 18z"/><path fill="#f0d9b5" d="m10 9 5 5 5-1.200-5-5zM21 6.300l5 5 5-1.200-5-5z"/><path fill="#b58863" d="M17 23v11l10-5.500z"/></svg></div><div><strong>Kino viktorinasi</strong><span></span></div></button>
+  <button class="install col" id="install" hidden></button>
+</main>
+
+<main id="play" class="screen" hidden>
+  <div class="bar"><button data-home>‹ Bosh sahifa</button><b id="gameTitle"></b></div>
+  <div class="player" id="top"><i class="dot"></i><span class="name"></span><span class="tag"></span></div>
+  <div id="boardWrap"><div id="board"></div></div>
+  <div class="player" id="bottom"><i class="dot"></i><span class="name"></span><span class="tag"></span></div>
+  <div id="status" aria-live="polite"></div>
+  <div id="history"></div>
+  <div class="row"><button id="undo">Orqaga qaytarish</button><button id="resign">Taslim bo‘lish</button><button id="again">Yangi o‘yin</button></div>
+</main>
+
+<main id="quiz" class="screen" hidden>
+  <div class="bar"><button data-home>‹ Bosh sahifa</button><b>Kino viktorinasi</b></div>
+  <div class="col" id="quizBody"></div>
+</main>
+
+<div class="modal" id="modal" hidden><div class="sheet" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" hidden></div>
+
+<script src="sprites.js"></script>
+<script src="engine.js"></script>
+<script src="savollar.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const LEVELS = { easy: ["Oson", "Yangi boshlovchilar uchun, ko‘p xato qiladi"], hard: ["Qiyin", "Bir necha yurish oldinga hisoblaydi"], expert: ["Juda qiyin", "Chuqur hisoblaydi, kam adashadi"] };
+const TITLES = { chess: "Shaxmat", checkers: "Shashka" };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem("oyin." + k)); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("oyin." + k, JSON.stringify(v)); } catch {} },
+};
+
+// ---------------------------------------------------------------- Telegram (faqat uning ichida ochilganda)
+let tg = null;
+const inTelegram = /tgWebApp/.test(location.hash) || !!window.TelegramWebviewProxy;
+if (inTelegram) {
+  const s = el("script"); s.src = "https://telegram.org/js/telegram-web-app.js";
+  s.onload = () => { tg = window.Telegram.WebApp; tg.ready(); tg.expand(); try { tg.disableVerticalSwipes(); } catch {} paintInstall(); };
+  document.head.append(s);
+}
+function haptic(ok) { try { ok === undefined ? tg.HapticFeedback.selectionChanged() : tg.HapticFeedback.notificationOccurred(ok ? "success" : "error"); } catch {} }
+
+function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(e._t); e._t = setTimeout(() => e.hidden = true, 2600); }
+function modal(build) {
+  const m = $("#modal"), s = m.firstElementChild; s.replaceChildren(); m._cancel = null;
+  build(s, () => { m.hidden = true; }); m.hidden = false; const f = s.querySelector("button"); if (f) f.focus({ preventScroll: true });
+}
+function cancelModal() { const m = $("#modal"); if (m.hidden) return; m.hidden = true; if (m._cancel) m._cancel(); }
+$("#modal").onclick = e => { if (e.target === e.currentTarget) cancelModal(); };
+addEventListener("keydown", e => { if (e.key === "Escape") cancelModal(); });
+function ask(text, yes, fn) {
+  modal((s, close) => {
+    s.append(el("p", "", text)); const r = el("div", "row"); r.style.width = "100%";
+    const no = el("button", "", "Bekor qilish"), ok = el("button", "primary", yes);
+    no.onclick = close; ok.onclick = () => { close(); fn(); }; r.append(no, ok); s.append(r);
+  });
+}
+
+// ---------------------------------------------------------------- ekranlar
+function show(id) { for (const s of ["home", "play", "quiz"]) $("#" + s).hidden = s !== id; scrollTo(0, 0); if (id === "home") paintHome(); }
+$$("[data-home]").forEach(b => b.onclick = () => { stopBot(); show("home"); });
+$$("[data-s]").forEach(i => i.src = SPRITES[i.dataset.s]);
+function paintHome() {
+  for (const k of ["chess", "checkers"]) {
+    const g = store.get(k, null), sp = $(`[data-game=${k}] span`), live = g && g.moves.length && !g.over;
+    sp.textContent = live ? `Davom ettirish: ${g.level ? "bot, " + LEVELS[g.level][0].toLowerCase() : "ikki kishi"}, ${g.moves.length}-yurish` : "Botga qarshi yoki bitta telefonda ikki kishi";
+    sp.className = live ? "cont" : "";
+  }
+  const best = store.get("best", null);
+  $("[data-game=quiz] span").textContent = `${SAVOLLAR.length} ta savol, har o‘yinda 10 tasi` + (best !== null ? `. Rekordingiz: ${best} / 10` : "");
+}
+$$("[data-game]").forEach(b => b.onclick = () => {
+  const k = b.dataset.game;
+  if (k === "quiz") return quizMenu();
+  const g = store.get(k, null);
+  if (g && g.moves.length && !g.over) { try { return openGame(k, g); } catch { store.set(k, null); } }
+  setup(k);
+});
+
+function setup(kind) {
+  let color = store.get("color", "random");
+  modal((s, close) => {
+    s.append(el("h2", "", TITLES[kind] + ": kim bilan o‘ynaysiz?"));
+    const seg = el("div", "seg");
+    for (const [c, t] of [["w", "Men oq"], ["random", "Tasodifiy"], ["b", "Men qora"]]) {
+      const b = el("button", c === color ? "on" : "", t);
+      b.onclick = () => { color = c; store.set("color", c); [...seg.children].forEach(x => x.classList.toggle("on", x === b)); };
+      seg.append(b);
+    }
+    s.append(seg);
+    const start = level => { close(); openGame(kind, { moves: [], level, you: !level ? null : color === "random" ? (Math.random() < .5 ? "w" : "b") : color, over: null }); };
+    for (const l in LEVELS) { const b = el("button", "opt"); b.append(el("b", "", "Bot: " + LEVELS[l][0]), el("span", "", LEVELS[l][1])); b.onclick = () => start(l); s.append(b); }
+    const two = el("button", "opt"); two.append(el("b", "", "Ikki kishi"), el("span", "", "Bitta telefonda navbat bilan. Rang tanlovi bunda ishlatilmaydi")); two.onclick = () => start(null); s.append(two);
+  });
+}
+
+// ---------------------------------------------------------------- bot oqimi
+let worker = null, jobId = 0;
+function stopBot() { jobId++; if (worker && worker.busy) { worker.terminate(); worker = null; } }
+function askBot(kind, moves, level) {
+  const id = ++jobId;
+  return new Promise(res => {
+    const local = () => setTimeout(() => res({ id, move: Engines[kind].choose(moves, level) }), 60);
+    if (!worker) { try { worker = new Worker("engine.js"); } catch { return local(); } }
+    const w = worker; w.busy = true;
+    w.onmessage = e => { w.busy = false; res(e.data); };
+    w.onerror = e => { e.preventDefault(); w.terminate(); if (worker === w) worker = null; if (id === jobId) local(); };
+    w.postMessage({ id, kind, moves, level });
+  });
+}
+
+// ---------------------------------------------------------------- o‘yin
+const boardEl = $("#board");
+let kind, G, S, pos = {}, flip = false, selected = null, chain = [], drag = null;
+const isCk = () => kind === "checkers", myTurn = () => !G.over && (!G.level || S.turn === G.you);
+const legalNow = () => myTurn() ? S.legal : [];
+
+function openGame(k, g) {
+  stopBot(); kind = k; G = g; flip = G.you === "b"; selected = null; chain = []; drag = null;
+  S = Engines[kind].state(G.moves); pos = { ...S.pieces };
+  $("#gameTitle").textContent = TITLES[kind] + (G.level ? " · " + LEVELS[G.level][0] : "");
+  build(); show("play"); update(false); botTurn();
+}
+function update(anim) {
+  S = Engines[kind].state(G.moves); pos = { ...S.pieces }; selected = null; chain = [];
+  if (S.result && !G.over) G.over = { result: S.result, reason: S.reason };
+  store.set(kind, G); render(); if (anim) animate(); panels();
+}
+async function botTurn() {
+  if (G.over || !G.level || S.turn === G.you) return;
+  const g = G, n = G.moves.length;
+  const [r] = await Promise.all([askBot(kind, G.moves.slice(), G.level), new Promise(r => setTimeout(r, 450))]);
+  if (r.id !== jobId || g !== G || n !== G.moves.length || G.over) return;
+  G.moves.push(r.move); update(true); if (G.over) haptic(G.over.result === G.you);
+}
+
+function build() {
+  boardEl.replaceChildren();
+  for (let i = 0; i < 64; i++) {
+    const row = i >> 3, col = i & 7, file = flip ? 7 - col : col, rank = flip ? row + 1 : 8 - row;
+    const d = el("div", "sq " + ((file + rank) % 2 === 0 ? "light" : "dark")); d.dataset.sq = FILE_NAMES[file] + rank;
+    if (col === 0) d.append(el("span", "coord rank", rank)); if (row === 7) d.append(el("span", "coord file", FILE_NAMES[file]));
+    boardEl.append(d);
+  }
+}
+const cell = n => boardEl.querySelector(`[data-sq="${n}"]`);
+function targets() {
+  const t = new Set(); if (!selected) return t;
+  const pre = chain.length ? chain.join("") : selected;
+  for (const m of legalNow()) if (m.startsWith(pre) && m.length > pre.length) t.add(m.substr(pre.length, 2));
+  return t;
+}
+function render() {
+  const t = targets(), sel = chain.length ? chain[chain.length - 1] : selected;
+  for (const c of boardEl.children) {
+    const n = c.dataset.sq, p = pos[n], isT = t.has(n);
+    const ep = isT && !p && !isCk() && pos[selected][1] === "P" && selected[0] !== n[0];
+    c.classList.toggle("last", S.last.includes(n)); c.classList.toggle("sel", n === sel); c.classList.toggle("check", S.check === n);
+    c.classList.toggle("dot", isT && !p && !ep); c.classList.toggle("cap", isT && (!!p || ep));
+    let img = c.querySelector("img");
+    if (p) {
+      if (!img) { img = el("img", "piece"); img.draggable = false; img.alt = ""; c.append(img); }
+      if (img.dataset.p !== p) { img.src = SPRITES[p]; img.dataset.p = p; }
+      img.classList.remove("drag"); img.style.transform = "";
+    } else if (img) img.remove();
+  }
+}
+function animate() {
+  const l = S.last, a = cell(l[0]), b = cell(l[l.length - 1]), img = b && b.querySelector("img"); if (!a || !img) return;
+  const x = a.getBoundingClientRect(), y = b.getBoundingClientRect();
+  img.classList.add("jump"); img.style.transform = `translate(${x.left - y.left}px,${x.top - y.top}px)`; img.getBoundingClientRect();
+  img.classList.remove("jump"); img.style.transform = "";
+}
+function panels() {
+  const side = c => G.level ? (c === G.you ? "Siz" : "Bot") : c === "w" ? "Oqlar" : "Qoralar";
+  for (const [id, c] of [["#top", flip ? "w" : "b"], ["#bottom", flip ? "b" : "w"]]) {
+    const e = $(id), turn = !G.over && S.turn === c;
+    e.classList.toggle("active", turn); e.querySelector(".dot").className = "dot " + c; e.querySelector(".name").textContent = side(c);
+    e.querySelector(".tag").textContent = turn ? (G.level && c !== G.you ? "o‘ylayapti…" : "navbat") : "";
+  }
+  let t;
+  if (G.over) {
+    const r = G.over.result;
+    t = G.over.reason + ". " + (r === "d" ? "Durang" : G.level ? (r === G.you ? "Siz yutdingiz!" : "Bot yutdi") : side(r) + " yutdi");
+  } else {
+    t = (S.check ? "Shoh! " : "") + (myTurn() ? (G.level ? "Sizning navbatingiz" : side(S.turn) + " yuradi") : "Bot o‘ylayapti…");
+    if (S.mustCapture) t += ", urish majburiy";
+  }
+  $("#status").textContent = t;
+  const h = $("#history"); h.replaceChildren();
+  if (!S.history.length) h.append(el("i", "", "Yurishlar shu yerda ko‘rinadi"));
+  for (let i = 0; i < S.history.length; i += 2) {
+    const s = el("span"); s.append(el("i", "", i / 2 + 1 + ". "));
+    for (const j of [i, i + 1]) if (j < S.history.length) s.append(el("b", j === S.history.length - 1 ? "now" : "", S.history[j]));
+    h.append(s);
+  }
+  h.scrollLeft = h.scrollWidth;
+  $("#undo").disabled = G.level ? !G.moves.some((_, i) => (i % 2 === 0) === (G.you === "w")) : !G.moves.length;
+  $("#resign").disabled = !!G.over || !G.moves.length;
+  $("#again").classList.toggle("primary", !!G.over);
+}
+$("#undo").onclick = () => {
+  stopBot();
+  if (G.level) { do G.moves.pop(); while (G.moves.length % 2 !== (G.you === "w" ? 0 : 1)); } else G.moves.pop();
+  G.over = null; update(false);
+};
+$("#resign").onclick = () => ask(G.level ? "Taslim bo‘lasizmi? Bot yutgan hisoblanadi." : (S.turn === "w" ? "Oqlar" : "Qoralar") + " taslim bo‘ladimi?", "Taslim bo‘lish", () => {
+  stopBot(); const loser = G.level ? G.you : S.turn;
+  G.over = { result: loser === "w" ? "b" : "w", reason: "Taslim bo‘lindi" }; update(false);
+});
+$("#again").onclick = () => G.over || !G.moves.length ? setup(kind) : ask("Hozirgi o‘yin o‘chib ketadi. Yangisini boshlaysizmi?", "Yangi o‘yin", () => setup(kind));
+
+function commit(m) { haptic(); G.moves.push(m); update(false); if (G.over) haptic(G.over.result !== "d"); botTurn(); }
+function stepCk(from, to) {                                  // ketma-ket urishda bitta qadam
+  let p = pos[from]; delete pos[from];
+  let f = FILE_NAMES.indexOf(from[0]), r = +from[1]; const tf = FILE_NAMES.indexOf(to[0]), tr = +to[1], df = Math.sign(tf - f), dr = Math.sign(tr - r);
+  for (f += df, r += dr; f !== tf; f += df, r += dr) delete pos[FILE_NAMES[f] + r];
+  if (p[2] === "M" && tr === (p[1] === "w" ? 8 : 1)) p = p.slice(0, 2) + "K";
+  pos[to] = p;
+}
+function tryMove(from, to) {
+  if (isCk()) {
+    const path = (chain.length ? chain : [from]).concat(to), pre = path.join(""), c = legalNow().filter(m => m.startsWith(pre));
+    if (!c.length) return false;
+    if (c.includes(pre)) { commit(pre); return true; }
+    stepCk(path[path.length - 2], to); chain = path; haptic(); render(); return true;
+  }
+  const c = legalNow().filter(m => m.startsWith(from + to));
+  if (!c.length) return false;
+  if (c[0].length === 5) {
+    const clr = pos[from][0];
+    modal((s, close) => {
+      s.append(el("h2", "", "Piyoda qaysi donaga aylansin?")); const box = el("div", "choices");
+      for (const [l, n] of [["q", "Farzin"], ["r", "Rux"], ["b", "Fil"], ["n", "Ot"]]) {
+        const b = el("button"), i = el("img"); i.src = SPRITES[clr + l.toUpperCase()]; i.alt = n; b.append(i); b.onclick = () => { close(); commit(from + to + l); }; box.append(b);
+      }
+      s.append(box);
+    });
+    $("#modal")._cancel = () => { selected = null; render(); };
+    render(); return true;
+  }
+  commit(c[0]); return true;
+}
+const squareAt = (x, y) => { const e = document.elementFromPoint(x, y), c = e && e.closest(".sq"); return c ? c.dataset.sq : null; };
+boardEl.addEventListener("pointerdown", e => {
+  if (drag) return;
+  const sq = squareAt(e.clientX, e.clientY); if (!sq) return;
+  if (selected && targets().has(sq)) { tryMove(selected, sq); return; }
+  if (chain.length) { toast("Urishni davom ettiring: belgilangan katakni bosing"); return; }
+  if (legalNow().some(m => m.startsWith(sq))) {
+    const was = selected === sq; selected = sq; render();
+    drag = { from: sq, x: e.clientX, y: e.clientY, img: cell(sq).querySelector("img"), was, moved: false }; boardEl.setPointerCapture(e.pointerId); return;
+  }
+  if (S.mustCapture && myTurn() && pos[sq] && pos[sq][1] === S.turn) toast("Urish majburiy: ura oladigan donani tanlang");
+  if (selected) { selected = null; render(); }
+});
+boardEl.addEventListener("pointermove", e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+  drag.moved = true; if (drag.img) { drag.img.classList.add("drag"); drag.img.style.transform = `translate(${dx}px,${dy}px) scale(1.15)`; }
+});
+function endDrag(e, cancelled) {
+  if (!drag) return; const d = drag; drag = null;
+  if (!d.moved) { if (d.was) { selected = null; render(); } return; }
+  const sq = cancelled ? null : squareAt(e.clientX, e.clientY);
+  if (!(sq && sq !== d.from && tryMove(d.from, sq))) render();
+}
+boardEl.addEventListener("pointerup", e => endDrag(e, false)); boardEl.addEventListener("pointercancel", e => endDrag(e, true));
+
+// ---------------------------------------------------------------- viktorina
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+let Q = null;
+function quizMenu() {
+  modal((s, close) => {
+    s.append(el("h2", "", "Qaysi mavzu?"));
+    for (const [b, name] of [["", "Hammasi aralash"], ...Object.entries(BOLIMLAR)]) {
+      const n = SAVOLLAR.filter(q => !b || q.b === b).length; if (!n) continue;
+      const o = el("button", "opt"); o.append(el("b", "", name), el("span", "", n + " ta savoldan 10 tasi")); o.onclick = () => { close(); startQuiz(b); }; s.append(o);
+    }
+  });
+}
+function startQuiz(b) {
+  // avval kam uchragan savollar: takror kamroq bo‘ladi
+  const seen = store.get("seen", {}), pool = shuffle(SAVOLLAR.filter(q => !b || q.b === b)).sort((x, y) => (seen[x.s] || 0) - (seen[y.s] || 0));
+  const list = pool.slice(0, 10); for (const q of list) seen[q.s] = (seen[q.s] || 0) + 1; store.set("seen", seen);
+  Q = { b, list: shuffle(list), i: 0, marks: [] }; show("quiz"); question();
+}
+function progress() { const p = el("div", "prog"); p.setAttribute("aria-hidden", "true"); Q.list.forEach((_, i) => p.append(el("i", i < Q.marks.length ? (Q.marks[i] ? "ok" : "bad") : i === Q.i ? "cur" : ""))); return p; }
+function question() {
+  const q = Q.list[Q.i], body = $("#quizBody"), note = el("div", ""); note.id = "qnote"; note.setAttribute("aria-live", "polite");
+  const t = el("div", "", q.s); t.id = "qtext"; const next = el("button", "wide primary", Q.i + 1 < Q.list.length ? "Keyingi savol" : "Natijani ko‘rish"); next.style.visibility = "hidden";
+  next.onclick = () => { Q.i++; Q.i < Q.list.length ? question() : finish(); };
+  const btns = shuffle(q.j).map(a => {
+    const b = el("button", "ans", a);
+    b.onclick = () => {
+      const ok = a === q.j[0]; Q.marks.push(ok); haptic(ok);
+      btns.forEach(x => { x.disabled = true; if (x.textContent === q.j[0]) x.classList.add("ok"); }); if (!ok) b.classList.add("bad");
+      note.textContent = (ok ? "To‘g‘ri! " : "Xato. ") + (q.i || ""); next.style.visibility = "visible"; body.firstChild.replaceWith(progress()); next.focus({ preventScroll: true });
+      next.scrollIntoView({ block: "nearest" });
+    };
+    return b;
+  });
+  body.replaceChildren(progress(), t, ...btns, note, next); scrollTo(0, 0);
+}
+function finish() {
+  const n = Q.marks.filter(Boolean).length, all = Q.list.length, best = store.get("best", null), rec = all === 10 && (best === null || n > best);
+  if (rec) store.set("best", n);
+  const say = n === all ? "Barchasi to‘g‘ri!" : n >= all * .7 ? "Zo‘r natija." : n >= all * .4 ? "Yomon emas." : "Yana bir urinib ko‘ring.";
+  const a = el("button", "wide primary", "Yana 10 ta savol"), b = el("button", "wide", "Mavzuni almashtirish"); a.onclick = () => startQuiz(Q.b); b.onclick = quizMenu;
+  $("#quizBody").replaceChildren(progress(), el("div", "score", `${n} / ${all}`), el("p", "center", say + (rec && best !== null ? " Yangi rekord!" : "")), a, b);
+}
+
+// ---------------------------------------------------------------- oflayn va o‘rnatish
+let installEvent = null;
+const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; paintInstall(); });
+addEventListener("appinstalled", () => { installEvent = null; $("#install").hidden = true; toast("O‘rnatildi"); });
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function paintInstall() {
+  const b = $("#install"); b.hidden = installed || !(inTelegram || installEvent || ios);
+  b.textContent = inTelegram ? "Telefonga o‘rnatish uchun brauzerda ochish" : "Telefonga o‘rnatish";
+}
+$("#install").onclick = async () => {
+  if (inTelegram) { const u = location.origin + location.pathname; if (tg) tg.openLink(u); else open(u, "_blank"); return; }
+  if (installEvent) { const e = installEvent; installEvent = null; e.prompt(); await e.userChoice; paintInstall(); return; }
+  modal((s, close) => { s.append(el("h2", "", "iPhone’ga o‘rnatish"), el("p", "", "Sahifani Safari’da oching, «Ulashish» tugmasini bosing va «Bosh ekranga qo‘shish»ni tanlang.")); const b = el("button", "wide primary", "Tushunarli"); b.onclick = close; s.append(b); });
+};
+const net = $("#net");
+if ("serviceWorker" in navigator && isSecureContext) {
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => { net.textContent = "Saqlandi: endi internetsiz ham ochiladi"; })
+    .catch(() => { net.textContent = "Bu yerda internet bilan ishlaydi"; });
+} else net.textContent = "Bu yerda internet bilan ishlaydi";
+if (inTelegram && ios) net.textContent = "Internetsiz ochish uchun telefonga o‘rnating";
+paintInstall(); paintHome();
+</script>
+</body>
+</html>
