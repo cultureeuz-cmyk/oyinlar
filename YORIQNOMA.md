@@ -18,7 +18,18 @@ Kompyuter, ngrok va bot tokeni kerak emas. Bir marta internetga joylanadi, keyin
 → Web App URL: yuqoridagi manzil → qisqa nom, masalan `oyin`.
 Havola: `https://t.me/ShaxmatDostlarBot/oyin`. U kompyuter o‘chiq bo‘lsa ham ochiladi. Eski `play` havolasi o‘zgarmaydi.
 
-## 3. Telefonga o‘rnatish
+Keyin `sozlama.js` faylini Bloknotda ochib, shu havolani yozing va faylni GitHub‘ga qayta yuklang. Shunda do‘stga boradigan taklif Telegram ichida ochiladi.
+
+## 3. Do‘st bilan internet orqali o‘ynash
+
+Shaxmat yoki Shashka → «Do‘st bilan, internet orqali» → «Do‘stni chaqirish». Do‘st havolani ochib ismini yozadi va o‘yin boshlanadi.
+
+- Aloqasi uzilgan yoki ilovadan chiqqan o‘yinchiga 1 daqiqa beriladi. Qaytmasa, unga mag‘lubiyat yoziladi. Uzilish 12 soniyagacha kechikib seziladi.
+- Ikkala tomonda ham aloqa uzilsa, hech kim yutqazmaydi, o‘yin davom etadi.
+- Bitta havola ikki kishi uchun. Uchinchi odam kira olmaydi.
+- Yurishlar bepul ochiq vositachilar (EMQX, HiveMQ, Mosquitto) orqali shifrlangan holda uzatiladi. Ular kafolatsiz xizmat, shuning uchun uchtasiga birdan ulanamiz: bittasi ishlasa yetarli. Ro‘yxat `online.js` boshida.
+
+## 4. Telefonga o‘rnatish
 
 - **Android:** manzilni Chrome’da oching → «Telefonga o‘rnatish».
 - **iPhone:** manzilni Safari’da oching → «Ulashish» → «Bosh ekranga qo‘shish» → ilovani internet bor paytda bir marta oching.
@@ -37,5 +48,7 @@ O‘zgargan faylni GitHub’ga qayta yuklang. O‘yinchilarda yangi savollar ilo
 | `index.html` | Ekranlar va ko‘rinish |
 | `engine.js` | Shaxmat va shashka qoidalari, bot |
 | `savollar.js` | Viktorina savollari |
+| `online.js` | Do‘st bilan internet orqali o‘yin |
+| `sozlama.js` | Telegram havolasi |
 | `sprites.js`, `icon-*.png` | Donalar va ikonkalar |
 | `sw.js`, `manifest.webmanifest` | Oflayn ishlash va telefonga o‘rnatish |

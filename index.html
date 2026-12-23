@@ -71,6 +71,10 @@
   .row button, .wide { flex: 1; padding: 12px 8px; border-radius: 10px; font-size: 15px; font-weight: 600; background: var(--card); }
   .primary { background: var(--btn) !important; color: var(--btn-text) !important; } .row button:disabled { opacity: .45; cursor: default; }
 
+  .player .live { width: 9px; height: 9px; border-radius: 50%; background: #4fa35c; }
+  #netWarn { width: calc(var(--size) + 12px); padding: 10px 12px; border-radius: 10px; background: #8f2f2b; color: #fff; font-weight: 600; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+  .field { width: 100%; font: inherit; font-size: 16px; padding: 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.5); background: var(--bg); color: var(--text); }
+
   /* Oynalar */
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 12px; }
   .sheet { background: var(--card); border-radius: 16px; padding: 18px; width: min(100%, 360px); display: flex; flex-direction: column; gap: 10px; max-height: 92dvh; overflow: auto; }
@@ -103,17 +107,20 @@
   <button class="game col" data-game="chess"><div class="art"><img alt="" data-s="wN"></div><div><strong>Shaxmat</strong><span></span></div></button>
   <button class="game col" data-game="checkers"><div class="art d"><img alt="" data-s="cwM"></div><div><strong>Shashka</strong><span></span></div></button>
   <button class="game col" data-game="quiz"><div class="art"><svg viewBox="0 0 42 42" aria-hidden="true"><path fill="#1e1e1e" d="M4 17h34v19a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path fill="#1e1e1e" d="m3 11 32-8 2 7L5 18z"/><path fill="#f0d9b5" d="m10 9 5 5 5-1.200-5-5zM21 6.300l5 5 5-1.200-5-5z"/><path fill="#b58863" d="M17 23v11l10-5.500z"/></svg></div><div><strong>Kino viktorinasi</strong><span></span></div></button>
+  <div class="col" id="rooms" style="display:flex;flex-direction:column;gap:8px" hidden></div>
   <button class="install col" id="install" hidden></button>
 </main>
 
 <main id="play" class="screen" hidden>
   <div class="bar"><button data-home>‹ Bosh sahifa</button><b id="gameTitle"></b></div>
-  <div class="player" id="top"><i class="dot"></i><span class="name"></span><span class="tag"></span></div>
+  <div id="netWarn" hidden></div>
+  <div class="player" id="top"><i class="dot"></i><span class="name"></span><i class="live" title="Onlayn" hidden></i><span class="tag"></span></div>
   <div id="boardWrap"><div id="board"></div></div>
-  <div class="player" id="bottom"><i class="dot"></i><span class="name"></span><span class="tag"></span></div>
+  <div class="player" id="bottom"><i class="dot"></i><span class="name"></span><i class="live" title="Onlayn" hidden></i><span class="tag"></span></div>
   <div id="status" aria-live="polite"></div>
   <div id="history"></div>
-  <div class="row"><button id="undo">Orqaga qaytarish</button><button id="resign">Taslim bo‘lish</button><button id="again">Yangi o‘yin</button></div>
+  <div class="row" id="netRow" hidden></div>
+  <div class="row" id="localRow"><button id="undo">Orqaga qaytarish</button><button id="resign">Taslim bo‘lish</button><button id="again">Yangi o‘yin</button></div>
 </main>
 
 <main id="quiz" class="screen" hidden>
@@ -127,6 +134,8 @@
 <script src="sprites.js"></script>
 <script src="engine.js"></script>
 <script src="savollar.js"></script>
+<script src="sozlama.js"></script>
+<script src="online.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -143,9 +152,12 @@ let tg = null;
 const inTelegram = /tgWebApp/.test(location.hash) || !!window.TelegramWebviewProxy;
 if (inTelegram) {
   const s = el("script"); s.src = "https://telegram.org/js/telegram-web-app.js";
-  s.onload = () => { tg = window.Telegram.WebApp; tg.ready(); tg.expand(); try { tg.disableVerticalSwipes(); } catch {} paintInstall(); };
+  s.onload = () => { tg = window.Telegram.WebApp; tg.ready(); tg.expand(); startLink(); try { tg.disableVerticalSwipes(); } catch {} paintInstall(); };
+  s.onerror = () => startLink(); setTimeout(() => startLink(), 4000);
   document.head.append(s);
 }
+let linkDone = false;                                        // taklif havolasi bilan ochilgan bo‘lsa — o‘yinga kiramiz
+function startLink() { if (linkDone) return; linkDone = true; const t = linkToken(); if (t) openLink(t); }
 function haptic(ok) { try { ok === undefined ? tg.HapticFeedback.selectionChanged() : tg.HapticFeedback.notificationOccurred(ok ? "success" : "error"); } catch {} }
 
 function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(e._t); e._t = setTimeout(() => e.hidden = true, 2600); }
@@ -166,14 +178,18 @@ function ask(text, yes, fn) {
 
 // ---------------------------------------------------------------- ekranlar
 function show(id) { for (const s of ["home", "play", "quiz"]) $("#" + s).hidden = s !== id; scrollTo(0, 0); if (id === "home") paintHome(); }
-$$("[data-home]").forEach(b => b.onclick = () => { stopBot(); show("home"); });
+$$("[data-home]").forEach(b => b.onclick = () => {
+  const go = () => { stopBot(); leaveRoom(); show("home"); };
+  if (net1 && G && G.net && net1.joined && !G.over) ask("O‘yin hali tugamadi. 1 daqiqa ichida qaytmasangiz, sizga mag‘lubiyat yoziladi.", "Chiqish", go); else go();
+});
 $$("[data-s]").forEach(i => i.src = SPRITES[i.dataset.s]);
 function paintHome() {
   for (const k of ["chess", "checkers"]) {
     const g = store.get(k, null), sp = $(`[data-game=${k}] span`), live = g && g.moves.length && !g.over;
-    sp.textContent = live ? `Davom ettirish: ${g.level ? "bot, " + LEVELS[g.level][0].toLowerCase() : "ikki kishi"}, ${g.moves.length}-yurish` : "Botga qarshi yoki bitta telefonda ikki kishi";
+    sp.textContent = live ? `Davom ettirish: ${g.level ? "bot, " + LEVELS[g.level][0].toLowerCase() : "ikki kishi"}, ${g.moves.length}-yurish` : "Do‘st bilan internetda, botga qarshi yoki bitta telefonda";
     sp.className = live ? "cont" : "";
   }
+  paintRooms();
   const best = store.get("best", null);
   $("[data-game=quiz] span").textContent = `${SAVOLLAR.length} ta savol, har o‘yinda 10 tasi` + (best !== null ? `. Rekordingiz: ${best} / 10` : "");
 }
@@ -196,6 +212,8 @@ function setup(kind) {
       seg.append(b);
     }
     s.append(seg);
+    const net = el("button", "opt primary"); net.append(el("b", "", "Do‘st bilan, internet orqali"), el("span", "", "Havola yuborasiz, do‘stingiz o‘z telefonida o‘ynaydi")); net.lastChild.style.color = "inherit";
+    net.onclick = () => { close(); createRoom(kind, color === "random" ? (Math.random() < .5 ? "w" : "b") : color); }; s.append(net);
     const start = level => { close(); openGame(kind, { moves: [], level, you: !level ? null : color === "random" ? (Math.random() < .5 ? "w" : "b") : color, over: null }); };
     for (const l in LEVELS) { const b = el("button", "opt"); b.append(el("b", "", "Bot: " + LEVELS[l][0]), el("span", "", LEVELS[l][1])); b.onclick = () => start(l); s.append(b); }
     const two = el("button", "opt"); two.append(el("b", "", "Ikki kishi"), el("span", "", "Bitta telefonda navbat bilan. Rang tanlovi bunda ishlatilmaydi")); two.onclick = () => start(null); s.append(two);
@@ -220,19 +238,20 @@ function askBot(kind, moves, level) {
 // ---------------------------------------------------------------- o‘yin
 const boardEl = $("#board");
 let kind, G, S, pos = {}, flip = false, selected = null, chain = [], drag = null;
-const isCk = () => kind === "checkers", myTurn = () => !G.over && (!G.level || S.turn === G.you);
+const isCk = () => kind === "checkers", myTurn = () => !G.over && !(G.net && !net1.joined) && (!G.you || S.turn === G.you);
 const legalNow = () => myTurn() ? S.legal : [];
 
 function openGame(k, g) {
-  stopBot(); kind = k; G = g; flip = G.you === "b"; selected = null; chain = []; drag = null;
+  stopBot(); if (!g.net) leaveRoom(); kind = k; G = g; flip = G.you === "b"; selected = null; chain = []; drag = null;
   S = Engines[kind].state(G.moves); pos = { ...S.pieces };
-  $("#gameTitle").textContent = TITLES[kind] + (G.level ? " · " + LEVELS[G.level][0] : "");
+  $("#gameTitle").textContent = TITLES[kind] + (G.level ? " · " + LEVELS[G.level][0] : G.net ? " · do‘st bilan" : "");
   build(); show("play"); update(false); botTurn();
 }
 function update(anim) {
   S = Engines[kind].state(G.moves); pos = { ...S.pieces }; selected = null; chain = [];
   if (S.result && !G.over) G.over = { result: S.result, reason: S.reason };
-  store.set(kind, G); render(); if (anim) animate(); panels();
+  if (G.net) saveRoom(); else store.set(kind, G);
+  render(); if (anim) animate(); panels();
 }
 async function botTurn() {
   if (G.over || !G.level || S.turn === G.you) return;
@@ -280,21 +299,26 @@ function animate() {
   img.classList.remove("jump"); img.style.transform = "";
 }
 function panels() {
-  const side = c => G.level ? (c === G.you ? "Siz" : "Bot") : c === "w" ? "Oqlar" : "Qoralar";
+  const R = G.net && net1.r;
+  const side = c => G.net ? (c === G.you ? R.name + " (siz)" : R.peer || "Do‘stingiz") : G.level ? (c === G.you ? "Siz" : "Bot") : c === "w" ? "Oqlar" : "Qoralar";
   for (const [id, c] of [["#top", flip ? "w" : "b"], ["#bottom", flip ? "b" : "w"]]) {
-    const e = $(id), turn = !G.over && S.turn === c;
+    const e = $(id), turn = !G.over && S.turn === c && !(G.net && !net1.joined);
     e.classList.toggle("active", turn); e.querySelector(".dot").className = "dot " + c; e.querySelector(".name").textContent = side(c);
-    e.querySelector(".tag").textContent = turn ? (G.level && c !== G.you ? "o‘ylayapti…" : "navbat") : "";
+    e.querySelector(".live").hidden = !(G.net && c !== G.you && net1.joined && net1.peerOnline);
+    e.querySelector(".tag").textContent = G.net && !net1.joined ? "" : turn ? (G.level && c !== G.you ? "o‘ylayapti…" : "navbat") : "";
   }
   let t;
   if (G.over) {
     const r = G.over.result;
-    t = G.over.reason + ". " + (r === "d" ? "Durang" : G.level ? (r === G.you ? "Siz yutdingiz!" : "Bot yutdi") : side(r) + " yutdi");
+    t = G.over.reason + ". " + (r === "d" ? "Durang" : G.you ? (r === G.you ? "Siz yutdingiz!" : side(r) + " yutdi") : side(r) + " yutdi");
   } else {
-    t = (S.check ? "Shoh! " : "") + (myTurn() ? (G.level ? "Sizning navbatingiz" : side(S.turn) + " yuradi") : "Bot o‘ylayapti…");
-    if (S.mustCapture) t += ", urish majburiy";
+    t = (S.check ? "Shoh! " : "") + (myTurn() ? (G.you ? "Sizning navbatingiz" : side(S.turn) + " yuradi") : G.net ? side(S.turn) + " yurishi kutilmoqda" : "Bot o‘ylayapti…");
+    if (G.net && !net1.joined) t = R.role === "h" ? "Do‘stingizga havolani yuboring. U ochishi bilan o‘yin boshlanadi. Aloqasi 1 daqiqadan ko‘p uzilgan o‘yinchi yutqazadi" : "Do‘stingizning o‘yiniga ulanmoqda…";
+    else if (S.mustCapture) t += ", urish majburiy";
   }
+  if (G.net && !net1.linked && !net1.warn) t += navigator.onLine === false ? ". Internet yo‘q, yurish ulanganda yuboriladi" : ". Aloqa o‘rnatilmoqda…";
   $("#status").textContent = t;
+  paintWarn(); $("#localRow").hidden = !!G.net; $("#netRow").hidden = !G.net; if (G.net) netControls();
   const h = $("#history"); h.replaceChildren();
   if (!S.history.length) h.append(el("i", "", "Yurishlar shu yerda ko‘rinadi"));
   for (let i = 0; i < S.history.length; i += 2) {
@@ -318,7 +342,11 @@ $("#resign").onclick = () => ask(G.level ? "Taslim bo‘lasizmi? Bot yutgan hiso
 });
 $("#again").onclick = () => G.over || !G.moves.length ? setup(kind) : ask("Hozirgi o‘yin o‘chib ketadi. Yangisini boshlaysizmi?", "Yangi o‘yin", () => setup(kind));
 
-function commit(m) { haptic(); G.moves.push(m); update(false); if (G.over) haptic(G.over.result !== "d"); botTurn(); }
+function commit(m) {
+  haptic();
+  if (G.net) { net1.move(m); syncRoom(false); return; }
+  G.moves.push(m); update(false); if (G.over) haptic(G.over.result !== "d"); botTurn();
+}
 function stepCk(from, to) {                                  // ketma-ket urishda bitta qadam
   let p = pos[from]; delete pos[from];
   let f = FILE_NAMES.indexOf(from[0]), r = +from[1]; const tf = FILE_NAMES.indexOf(to[0]), tr = +to[1], df = Math.sign(tf - f), dr = Math.sign(tr - r);
@@ -374,6 +402,101 @@ function endDrag(e, cancelled) {
   if (!(sq && sq !== d.from && tryMove(d.from, sq))) render();
 }
 boardEl.addEventListener("pointerup", e => endDrag(e, false)); boardEl.addEventListener("pointercancel", e => endDrag(e, true));
+
+// ---------------------------------------------------------------- do‘st bilan internet orqali (online.js)
+let net1 = null;                                             // ochiq turgan xona
+const rooms = () => store.get("rooms", {});
+function myId() { let p = store.get("pid", null); if (!p) store.set("pid", p = b64url(crypto.getRandomValues(new Uint8Array(12)))); return p; }
+function saveRoom() {
+  const all = rooms(); all[net1.r.token] = net1.r;
+  const keep = Object.values(all).sort((a, b) => b.t - a.t).slice(0, 12); store.set("rooms", Object.fromEntries(keep.map(r => [r.token, r])));
+}
+function dropRoom(token) { const all = rooms(); delete all[token]; store.set("rooms", all); }
+function leaveRoom() { if (net1) { net1.stop(); net1 = null; } }
+function roomOver(r) {
+  if (r.end) return r.end.type === "draw" ? { result: "d", reason: r.end.net ? "Ikkala tomonda aloqa uzildi" : "Kelishuv bilan" }
+    : { result: other(r.end.by), reason: r.end.type === "timeout" ? "Aloqa 1 daqiqadan ko‘p uzildi" : "Taslim bo‘lindi" };
+  const s = Engines[r.kind].state(r.moves); return s.result ? { result: s.result, reason: s.reason } : null;
+}
+function askName(title, yes, fn) {
+  const tgName = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
+  const known = store.get("name", "") || tgName || "";
+  if (known) return fn(known.slice(0, 24));
+  modal((s, close) => {
+    const i = el("input", "field"); i.maxLength = 24; i.placeholder = "Ismingiz"; i.setAttribute("aria-label", "Ismingiz"); i.autocomplete = "given-name";
+    const b = el("button", "wide primary", yes), go = () => { const n = i.value.trim(); if (!n) return i.focus(); store.set("name", n); close(); fn(n); };
+    b.onclick = go; i.onkeydown = e => { if (e.key === "Enter") go(); }; s.append(el("h2", "", title), i, b); setTimeout(() => i.focus(), 50);
+  });
+}
+function createRoom(k, color) { askName("Do‘stingiz sizni qanday ism bilan ko‘rsin?", "Davom etish", n => openRoom(newRoom(newToken(k), "h", n, color))); }
+function joinRoom(token) {
+  const have = rooms()[token]; if (have) return openRoom(have);
+  askName("Do‘stingiz sizni " + (tokenKind(token) === "chess" ? "shaxmatga" : "shashkaga") + " chaqirmoqda. Ismingiz?", "O‘yinga qo‘shilish", n => openRoom(newRoom(token, "g", n)));
+}
+function openRoom(r) {
+  leaveRoom(); const mine = net1 = new Online(r, myId(), ev => { if (net1 === mine) roomEvent(ev); });
+  G = null; syncRoom(false);
+}
+function paintWarn() {
+  const w = G.net && !G.over && net1.warn, e = $("#netWarn"); e.hidden = !w; if (!w) return;
+  const left = "0:" + String(w.left).padStart(2, "0"), full = w.left >= 60 ? "1:00" : left;
+  e.textContent = !w.me ? `${net1.r.peer} aloqasi uzildi. Qaytmasa ${full} dan keyin yutqazadi`
+    : w.left ? `Aloqangiz uzildi. ${full} ichida qaytmasangiz yutqazasiz` : "Vaqt tugadi. Natija aloqa tiklanganda ko‘rinadi";
+}
+function syncRoom(anim) {
+  const r = net1.r, g = { net: true, level: null, you: roomColor(r), moves: r.moves, over: roomOver(r) }; net1.over = !!g.over;
+  if (!G || !G.net || G.you !== g.you || kind !== r.kind) openGame(r.kind, g); else { G = g; drag = null; update(anim); }
+}
+function roomEvent(ev) {
+  const r = net1.r;
+  if (ev === "warn") { paintWarn(); return; }
+  if (ev === "link") { if (!$("#play").hidden) panels(); return; }
+  if (ev === "busy") { leaveRoom(); dropRoom(r.token); show("home"); toast("Bu o‘yinga boshqa odam qo‘shilib bo‘lgan. Do‘stingizdan yangi havola so‘rang"); return; }
+  if (ev === "sync" && G.you === roomColor(r)) { saveRoom(); panels(); return; }
+  if (ev === "offer") { saveRoom(); panels(); haptic(true); toast(r.peer + " durang taklif qildi"); return; }
+  if (!["joined", "sync"].includes(ev)) cancelModal();
+  syncRoom(ev === "move");
+  if (ev === "joined") { haptic(true); toast(r.role === "h" ? r.peer + " qo‘shildi, o‘yin boshlandi" : r.peer + " bilan o‘yin boshlandi"); }
+  if (ev === "rematch") { haptic(true); toast("Revansh! Ranglar almashdi"); }
+  if (ev === "move") haptic(); if (G.over) haptic(G.over.result === G.you);
+}
+function inviteLink() {
+  const t = net1.r.token; return TELEGRAM_HAVOLA ? TELEGRAM_HAVOLA + "?startapp=" + t : location.origin + location.pathname + "#o=" + t;
+}
+async function copyLink() {
+  try { await navigator.clipboard.writeText(inviteLink()); toast("Havola nusxalandi, do‘stingizga yuboring"); }
+  catch { modal(s => { const i = el("input", "field"); i.readOnly = true; i.value = inviteLink(); s.append(el("p", "", "Havolani nusxalab, do‘stingizga yuboring:"), i); setTimeout(() => i.select(), 50); }); }
+}
+async function invite() {
+  const url = inviteLink(), text = kind === "chess" ? "Keling, shaxmat o‘ynaymiz!" : "Keling, shashka o‘ynaymiz!";
+  if (tg && tg.openTelegramLink) return tg.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(text));
+  if (navigator.share) { try { await navigator.share({ text, url }); } catch (e) { if (e.name !== "AbortError") copyLink(); } return; }
+  copyLink();
+}
+function netControls() {
+  const r = net1.r, row = $("#netRow"); row.replaceChildren();
+  const add = (t, fn, cls, off) => { const b = el("button", cls || "", t); b.onclick = fn; b.disabled = !!off; row.append(b); };
+  const quit = () => { const t = r.token; leaveRoom(); dropRoom(t); show("home"); };
+  if (!net1.joined) { if (r.role === "h") { add("Do‘stni chaqirish", invite, "primary"); add("Havolani nusxalash", copyLink); } add("Bekor qilish", quit); return; }
+  if (G.over) { add("Revansh", () => { net1.rematch(); syncRoom(false); toast("Ranglar almashdi"); }, "primary"); add("O‘yinni yopish", quit); return; }
+  if (r.peerDraw === r.moves.length) add("Durangga roziman", () => { net1.acceptDraw(); syncRoom(false); }, "primary");
+  else { const sent = r.draw === r.moves.length; add(sent ? "Durang taklif qilindi" : "Durang taklif qilish", () => { net1.offerDraw(); saveRoom(); panels(); }, "", sent || !r.moves.length); }
+  add("Taslim bo‘lish", () => ask("Rostdan ham taslim bo‘lasizmi?", "Taslim bo‘lish", () => { if (!net1 || G.over) return; net1.resign(); syncRoom(false); }));
+}
+function paintRooms() {
+  const box = $("#rooms"), list = Object.values(rooms()).filter(r => !roomOver(r)).sort((a, b) => b.t - a.t); box.replaceChildren(); box.hidden = !list.length;
+  for (const r of list) {
+    const c = roomColor(r), turn = r.guest && c && Engines[r.kind].state(r.moves).turn === c;
+    const b = el("button", "opt"); b.style.background = "var(--card)";
+    b.append(el("b", "", TITLES[r.kind] + ": " + (r.peer || "do‘stingiz kutilmoqda")), el("span", "", !r.guest ? "Hali boshlanmagan" : turn ? "Sizning navbatingiz" : "Do‘stingiz navbati")); b.onclick = () => openRoom(r); box.append(b);
+  }
+}
+function linkToken() {
+  const h = new URLSearchParams(location.hash.slice(1)), t = h.get("o") || h.get("tgWebAppStartParam") || new URLSearchParams(location.search).get("tgWebAppStartParam");
+  return validToken(t) ? t : null;
+}
+addEventListener("hashchange", () => { const t = linkToken(); if (t) openLink(t); });
+function openLink(t) { if (/[#&]o=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); joinRoom(t); }
 
 // ---------------------------------------------------------------- viktorina
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -440,6 +563,7 @@ if ("serviceWorker" in navigator && isSecureContext) {
 } else net.textContent = "Bu yerda internet bilan ishlaydi";
 if (inTelegram && ios) net.textContent = "Internetsiz ochish uchun telefonga o‘rnating";
 paintInstall(); paintHome();
+if (!inTelegram) startLink();
 </script>
 </body>
 </html>

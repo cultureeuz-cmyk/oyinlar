@@ -1,7 +1,7 @@
 /* Internetsiz ishlash: barcha fayllar telefonda saqlanadi.
    Sahifa saqlangan nusxadan darhol ochiladi. Internet bo‘lsa, yangi nusxa orqada yuklanadi va keyingi ochilishda ko‘rinadi. */
-const CACHE = "oyin-1";
-const FILES = ["./", "index.html", "engine.js", "sprites.js", "savollar.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png"];
+const CACHE = "oyin-2";
+const FILES = ["./", "index.html", "engine.js", "sprites.js", "savollar.js", "sozlama.js", "online.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png"];
 
 self.addEventListener("install", e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
